@@ -1,5 +1,7 @@
 name: Build exe
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -22,5 +24,15 @@ jobs:
           git -C ../gsm sparse-checkout set GSM_Overlay/yomitan
           git -C ../gsm checkout bb62e5b799ce0b02662d3b92964bc6d784916945
           cp -r ../gsm/GSM_Overlay/yomitan "$app/yomitan"
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo ${{ github.run_number }} > out/JPOverlay-win32-x64/resources/app/version.txt
+          date -u +%Y-%m-%dT%H:%M:%SZ > out/JPOverlay-win32-x64/resources/app/date.txt
+          (cd out/JPOverlay-win32-x64 && 7z a ../JPOverlay.zip .)
+          gh release create v${{ github.run_number }} out/JPOverlay.zip --latest --title "Build ${{ github.run_number }}" --notes ""
       - uses: actions/upload-artifact@v4
         with: { name: JPOverlay, path: out/JPOverlay-win32-x64 }
