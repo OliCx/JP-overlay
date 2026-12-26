@@ -1,0 +1,10 @@
+{
+  "hold_key": "shift",
+  "interval_ms": 500,
+  "rescan_only_on_change": true,
+  "change_threshold": 0.03,
+  "upscale": 1,
+  "smooth": true,
+  "show_text": false,
+  "region": null
+}

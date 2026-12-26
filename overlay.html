@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;user-select:none}
+body.on{background:rgba(0,0,0,.01)}
+#region{position:absolute;border:1px dashed #4cf;pointer-events:none}
+.line{position:absolute;white-space:nowrap;font-family:"Yu Gothic UI",sans-serif;color:transparent;line-height:1}
+.line span{display:inline-block;overflow:hidden;vertical-align:top}
+.show .line{color:#fff;background:rgba(0,0,0,.75)}
+body.select{cursor:crosshair;background:rgba(0,0,0,.3)}
+</style></head><body><div id="region"></div><div id="text"></div><script>
+const $ = id => document.getElementById(id), body = document.body;
+let cfg = {}, start = null;
+const place = (el, r) => Object.assign(el.style, r
+  ? {left: r.x+'px', top: r.y+'px', width: r.w+'px', height: r.h+'px', display: ''} : {display: 'none'});
+api.on('config', c => { cfg = c; body.classList.toggle('show', c.show_text); place($('region'), c.region); });
+api.on('active', on => body.classList.toggle('on', on));
+api.on('select', () => { body.classList.add('select'); $('text').replaceChildren(); });
+api.on('text', (lines, k) => {
+  $('text').replaceChildren(...lines.map(chars => {
+    const line = document.createElement('div');
+    line.className = 'line';
+    const x0 = chars[0].box[0] / k, top = Math.min(...chars.map(c => c.box[1])) / k;
+    line.style.left = cfg.region.x + x0 + 'px';
+    line.style.top = cfg.region.y + top + 'px';
+    let edge = x0;
+    for (const {c, box: [l, t, r, b]} of chars) {
+      const s = document.createElement('span');
+      s.textContent = c;
+      Object.assign(s.style, {marginLeft: l/k - edge + 'px', width: (r-l)/k + 'px',
+        height: (b-t)/k + 'px', fontSize: (b-t)/k + 'px'});
+      edge = r / k;
+      line.append(s);
+    }
+    return line;
+  }));
+});
+const rect = e => ({x: Math.min(start.x, e.clientX), y: Math.min(start.y, e.clientY),
+  w: Math.abs(start.x - e.clientX), h: Math.abs(start.y - e.clientY)});
+addEventListener('mousedown', e => { if (body.classList.contains('select')) start = {x: e.clientX, y: e.clientY}; });
+addEventListener('mousemove', e => { if (start) place($('region'), rect(e)); });
+addEventListener('mouseup', e => {
+  if (!start) return;
+  const r = rect(e); start = null;
+  if (r.w > 20 && r.h > 10) { body.classList.remove('select'); api.region(r); }
+});
+</script></body></html>
