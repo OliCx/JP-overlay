@@ -14,7 +14,7 @@ const place = (el, r) => Object.assign(el.style, r
   ? {left: r.x+'px', top: r.y+'px', width: r.w+'px', height: r.h+'px', display: ''} : {display: 'none'});
 api.on('config', c => { cfg = c; body.classList.toggle('show', c.show_text); place($('region'), c.region); });
 api.on('active', on => body.classList.toggle('on', on));
-api.on('select', () => { body.classList.add('select'); $('text').replaceChildren(); });
+api.on('select', () => { start = null; body.classList.add('select'); $('text').replaceChildren(); });
 api.on('text', (lines, k) => {
   $('text').replaceChildren(...lines.map(chars => {
     const line = document.createElement('div');
@@ -36,11 +36,18 @@ api.on('text', (lines, k) => {
 });
 const rect = e => ({x: Math.min(start.x, e.clientX), y: Math.min(start.y, e.clientY),
   w: Math.abs(start.x - e.clientX), h: Math.abs(start.y - e.clientY)});
-addEventListener('mousedown', e => { if (body.classList.contains('select')) start = {x: e.clientX, y: e.clientY}; });
+addEventListener('contextmenu', () => {
+  if (!body.classList.contains('select')) return;
+  start = null; body.classList.remove('select'); place($('region'), cfg.region); api.region(null);
+});
+addEventListener('mousedown', e => { if (e.button === 0 && body.classList.contains('select')) start = {x: e.clientX, y: e.clientY}; });
 addEventListener('mousemove', e => { if (start) place($('region'), rect(e)); });
 addEventListener('mouseup', e => {
   if (!start) return;
   const r = rect(e); start = null;
-  if (r.w > 20 && r.h > 10) { body.classList.remove('select'); api.region(r); }
+  body.classList.remove('select');
+  const ok = r.w > 20 && r.h > 10;
+  if (!ok) place($('region'), cfg.region);
+  api.region(ok ? r : null);
 });
 </script></body></html>

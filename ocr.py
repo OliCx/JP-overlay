@@ -44,7 +44,7 @@ def main():
         while True:
             time.sleep(max(cfg.get("interval_ms", 500), 100) / 1000)
             r = cfg.get("region")
-            if not r or held:
+            if not r or held or cfg.get("paused"):
                 continue
             shot = screen.grab({k: int(r[k]) for k in ("left", "top", "width", "height")})
             img = np.ascontiguousarray(np.array(shot)[:, :, :3])
@@ -58,7 +58,7 @@ def main():
                     continue
                 pending = pending or time.time()
                 # wait for typewriter text to finish, but never more than 3s
-                if moving and time.time() - pending < 3:
+                if moving and time.time() - pending < cfg.get("max_wait_s", 3):
                     continue
             s = cfg.get("upscale", 1)
             big = img if s == 1 else cv2.resize(img, None, fx=s, fy=s,

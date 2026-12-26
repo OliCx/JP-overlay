@@ -1,10 +1,8 @@
-# Get the .exe (nothing to install)
-1. Create a free GitHub account and a new repository.
-2. "Add file" > "Upload files": upload everything here except the .github folder, then commit.
-3. "Add file" > "Create new file", name it `.github/workflows/build.yml`, paste in the contents of that file, commit.
-4. Open the Actions tab, wait for the green tick, open the run and download **JPOverlay** under Artifacts.
-5. Unzip and run JPOverlay.exe. Keep the whole folder together.
+# Updating the overlay
+1. Upload changed files to the repository and commit.
+2. Wait for the green tick in the Actions tab.
+3. Reopen the app (or tray > Check for updates).
 
-Then follow "First run" and "Keys" in README.md (its Setup section no longer applies).
-The settings file is at resources\app\config.json.
-The first launch needs internet to download the OCR model; give it a minute.
+First install: download JPOverlay.zip from Releases, extract it into its own folder
+(not Program Files) and run JPOverlay.exe. See "First run" in README.md.
+Settings and dictionaries are kept across updates.

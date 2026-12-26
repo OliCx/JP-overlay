@@ -1,0 +1,62 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>JP Overlay settings</title><style>
+:root{color-scheme:light dark}
+body{font:14px "Segoe UI",sans-serif;margin:16px}
+fieldset{margin:0 0 12px;border:1px solid #8886;border-radius:8px}
+legend{font-weight:600}
+label{display:flex;justify-content:space-between;align-items:center;margin:8px 0;gap:8px}
+input[type=number]{width:80px}
+small{display:block;opacity:.7}
+button{padding:6px 10px;margin:4px 4px 4px 0}
+</style></head><body>
+<fieldset><legend>Scan box</legend>
+<button onclick="api.send('select')">Draw with mouse</button><small>Right-click cancels drawing.</small>
+<label>Left <input type="number" data-r="x"></label><label>Top <input type="number" data-r="y"></label>
+<label>Width <input type="number" data-r="w" min="20"></label><label>Height <input type="number" data-r="h" min="10"></label>
+</fieldset>
+<fieldset><legend>Lookup</legend>
+<label>Key to hold <select data-k="hold_key"><option>shift<option>ctrl<option>alt<option value="mouse3">middle mouse<option value="mouse4">mouse side button 1<option value="mouse5">mouse side button 2<option>f8</select></label>
+</fieldset>
+<fieldset><legend>Scanning</legend>
+<label>Check every <span><input type="number" data-k="interval_ms" min="100" step="100"> ms</span></label>
+<label>Only re-read when the box changes <input type="checkbox" data-k="rescan_only_on_change"></label>
+<label>Ignore changes below <span><input type="range" data-k="change_threshold" min="0.005" max="0.2" step="0.005"><output id="pct"></output></span></label>
+<small>Raise for moving backgrounds. Lower if new lines are missed.</small>
+<label>Longest wait for text to settle <span><input type="number" data-k="max_wait_s" min="0" max="10" step="0.5"> s</span></label>
+<label>Pause scanning <input type="checkbox" data-k="paused"></label>
+</fieldset>
+<fieldset><legend>Text reading</legend>
+<button id="modern">Modern game preset</button><button id="retro">Retro pixel preset</button>
+<label>Upscale <select data-k="upscale" data-num><option value="1">1x<option value="2">2x<option value="3">3x</select></label>
+<label>Smooth when upscaling <input type="checkbox" data-k="smooth"></label>
+<label>Show recognised text <input type="checkbox" data-k="show_text"></label>
+</fieldset>
+<button onclick="api.send('dictionaries')">Yomitan dictionaries</button>
+<small id="ver"></small>
+<script>
+let cfg;
+const all = s => document.querySelectorAll(s);
+const set = change => api.send('set', change);
+function show(c) {
+  if (c.version) document.getElementById('ver').textContent = c.version;
+  cfg = { max_wait_s: 3, paused: false, ...c };
+  all('[data-k]').forEach(el => el.type === 'checkbox'
+    ? el.checked = !!cfg[el.dataset.k] : el.value = cfg[el.dataset.k]);
+  all('[data-r]').forEach(el => el.value = cfg.region ? Math.round(cfg.region[el.dataset.r]) : '');
+  document.getElementById('pct').textContent = +(cfg.change_threshold * 100).toFixed(1) + '%';
+}
+all('[data-k]').forEach(el => el.onchange = () => {
+  if (el.type === 'number' && (el.value === '' || !el.checkValidity())) return show(cfg);
+  const num = el.type === 'number' || el.type === 'range' || 'num' in el.dataset;
+  set({ [el.dataset.k]: el.type === 'checkbox' ? el.checked : num ? +el.value : el.value });
+});
+all('[data-r]').forEach(el => el.onchange = () => {
+  const r = {};
+  all('[data-r]').forEach(i => r[i.dataset.r] = +i.value);
+  if (r.w >= 20 && r.h >= 10) set({ region: r });
+});
+document.getElementById('modern').onclick = () => set({ upscale: 1, smooth: true });
+document.getElementById('retro').onclick = () => set({ upscale: 2, smooth: false });
+api.on('config', show);
+api.get().then(show);
+</script></body></html>

@@ -1,9 +1,20 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, session } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, session, Tray, Menu, nativeImage } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), readline = require('readline');
 
-const cfgFile = path.join(__dirname, 'config.json');
-const load = () => JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+// saved outside the app folder so settings survive new builds
+const checkUpdate = require('./updater');
+const cfgFile = path.join(app.getPath('userData'), 'config.json');
+const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
+const load = () => ({ ...read(path.join(__dirname, 'config.json')), ...read(cfgFile) });
+let panel, tray;
+function version() {
+  try {
+    const get = n => fs.readFileSync(path.join(__dirname, n), 'utf8').trim();
+    const date = new Date(get('date.txt')).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    return `Build ${get('version.txt')}, ${date}`;
+  } catch { return 'Development build'; }
+}
 let cfg = load(), win, ocr, ext, selecting = false;
 
 function pushConfig() {
@@ -14,11 +25,11 @@ function pushConfig() {
 }
 function setActive(on) {
   win.setIgnoreMouseEvents(!on);
-  win.setOpacity(on || cfg.show_text ? 1 : 0);
+  win.setOpacity(on || cfg.show_text || panel ? 1 : 0);
   win.webContents.send('active', on);
 }
 function onKey(down) {
-  if (selecting) return;
+  if (selecting || panel?.isFocused()) return;
   if (!down) {               // click empty space so Yomitan closes its popup
     for (const type of ['mouseDown', 'mouseUp'])
       win.webContents.sendInputEvent({ type, x: 1, y: 1, button: 'left', clickCount: 1 });
@@ -58,19 +69,70 @@ app.whenReady().then(async () => {
   setActive(false);
   if (!cfg.region) select();
 
-  function select() { selecting = true; setActive(true); win.webContents.send('select'); }
+  const icon = Buffer.alloc(16 * 16 * 4);
+  for (let i = 0; i < icon.length; i += 4) icon.set([255, 200, 60, 255], i);
+  tray = new Tray(nativeImage.createFromBitmap(icon, { width: 16, height: 16 }));
+  tray.setToolTip('JP Overlay: ' + version());
+  tray.displayBalloon({ title: 'JP Overlay started', content: version() });
+  tray.on('click', openSettings);
+  buildMenu();
+  checkUpdate(tray, false);
+
+  globalShortcut.register('Control+Alt+S', openSettings);
   globalShortcut.register('Control+Alt+R', select);
-  globalShortcut.register('Control+Alt+Y', () => {
-    const s = new BrowserWindow({ width: 1100, height: 800 });
-    s.loadURL(`chrome-extension://${ext.id}/settings.html`);
-  });
-  globalShortcut.register('Control+Alt+C', () => { cfg = load(); pushConfig(); setActive(false); });
+  globalShortcut.register('Control+Alt+Y', dictionaries);
+  globalShortcut.register('Control+Alt+C', () => { cfg = load(); apply(); });
   globalShortcut.register('Control+Alt+Q', () => app.quit());
   ipcMain.on('region', (_, region) => {
-    cfg.region = region;
-    fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
-    selecting = false; pushConfig(); setActive(false);
+    selecting = false;
+    apply(region ? { region } : {});
+    panel?.show();
   });
+  ipcMain.on('set', (_, change) => apply(change));
+  ipcMain.on('select', select);
+  ipcMain.on('dictionaries', dictionaries);
+  ipcMain.handle('get', () => ({ ...cfg, version: version() }));
+  if (cfg.region) openSettings(); else select();
+
+  function apply(change = {}) {
+    cfg = { ...cfg, ...change };
+    fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
+    pushConfig();
+    if (!selecting) setActive(false);
+    panel?.webContents.send('config', cfg);
+    buildMenu();
+  }
+  function select() { selecting = true; panel?.hide(); setActive(true); win.webContents.send('select'); }
+  function dictionaries() {
+    const w = new BrowserWindow({ width: 1100, height: 800 });
+    w.loadURL(`chrome-extension://${ext.id}/settings.html`);
+  }
+  function openSettings() {
+    if (panel) return panel.show();
+    panel = new BrowserWindow({ width: 460, height: 720, title: 'JP Overlay settings',
+      alwaysOnTop: true, autoHideMenuBar: true,
+      webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+    panel.setContentProtection(true);
+    panel.on('closed', () => { panel = null; setActive(false); });
+    panel.loadFile('settings.html');
+    setActive(false);
+  }
+  function buildMenu() {
+    const tick = (label, key) => ({ label, type: 'checkbox', checked: !!cfg[key],
+      click: item => apply({ [key]: item.checked }) });
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: version(), enabled: false },
+      { label: 'Settings', click: openSettings },
+      { label: 'Draw scan box', click: select },
+      { label: 'Yomitan dictionaries', click: dictionaries },
+      { type: 'separator' },
+      tick('Pause scanning', 'paused'),
+      tick('Show recognised text', 'show_text'),
+      { type: 'separator' },
+      { label: 'Check for updates', click: () => checkUpdate(tray, true) },
+      { label: 'Quit', click: () => app.quit() }
+    ]));
+  }
 });
 app.on('window-all-closed', () => {});
 app.on('will-quit', () => ocr && ocr.kill());
