@@ -8,7 +8,7 @@ const checkUpdate = require('./updater');
 const cfgFile = path.join(app.getPath('userData'), 'config.json');
 const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
 const load = () => ({ ...read(path.join(__dirname, 'config.json')), ...read(cfgFile) });
-let panel, tray;
+let panel, tray, dictOpen = false;
 function version() {
   try {
     const get = n => fs.readFileSync(path.join(__dirname, n), 'utf8').trim();
@@ -21,7 +21,7 @@ let cfg = load(), win, ocr, ext, selecting = false;
 function pushConfig() {
   const d = screen.getPrimaryDisplay(), k = d.scaleFactor, r = cfg.region;
   const region = r && { left: r.x * k, top: r.y * k, width: r.w * k, height: r.h * k };
-  ocr.stdin.write(JSON.stringify({ ...cfg, region }) + '\n');
+  ocr.stdin.write(JSON.stringify({ ...cfg, region, paused: !!cfg.paused || dictOpen }) + '\n');
   win.webContents.send('config', cfg);
 }
 function setActive(on) {
@@ -132,6 +132,11 @@ app.whenReady().then(async () => {
   function select() { selecting = true; panel?.hide(); setActive(true); win.webContents.send('select'); }
   function dictionaries() {
     const w = new BrowserWindow({ width: 1100, height: 800 });
+    dictOpen = true; pushConfig();     // don't OCR this window
+    w.on('closed', () => { dictOpen = false; pushConfig(); });
+    // Yomitan skips unselectable text, so hovering the options won't look words up
+    w.webContents.on('did-finish-load', () =>
+      w.webContents.insertCSS('body, body *:not(input):not(textarea) { user-select: none !important; }'));
     w.loadURL(`chrome-extension://${ext.id}/settings.html`);
   }
   function openSettings() {
@@ -155,6 +160,8 @@ app.whenReady().then(async () => {
       { type: 'separator' },
       tick('Pause scanning', 'paused'),
       tick('Show recognised text', 'show_text'),
+      { label: 'Show scan box', type: 'checkbox', checked: cfg.show_box !== false,
+        click: item => apply({ show_box: item.checked }) },
       { type: 'separator' },
       { label: 'Check for updates', click: () => checkUpdate(tray, true) },
       { label: 'Quit', click: () => app.quit() }

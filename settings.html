@@ -11,6 +11,7 @@ button{padding:6px 10px;margin:4px 4px 4px 0}
 </style></head><body>
 <fieldset><legend>Scan box</legend>
 <button onclick="api.send('select')">Draw with mouse</button><small>Right-click cancels drawing.</small>
+<label>Show the box outline <input type="checkbox" data-k="show_box"></label>
 <label>Left <input type="number" data-r="x"></label><label>Top <input type="number" data-r="y"></label>
 <label>Width <input type="number" data-r="w" min="20"></label><label>Height <input type="number" data-r="h" min="10"></label>
 </fieldset>
@@ -43,7 +44,7 @@ const all = s => document.querySelectorAll(s);
 const set = change => api.send('set', change);
 function show(c) {
   if (c.version) document.getElementById('ver').textContent = c.version;
-  cfg = { max_wait_s: 3, paused: false, screenshot: true, anki_field: 'Picture', ...c };
+  cfg = { max_wait_s: 3, paused: false, show_box: true, screenshot: true, anki_field: 'Picture', ...c };
   all('[data-k]').forEach(el => el.type === 'checkbox'
     ? el.checked = !!cfg[el.dataset.k] : el.value = cfg[el.dataset.k]);
   all('[data-r]').forEach(el => el.value = cfg.region ? Math.round(cfg.region[el.dataset.r]) : '');

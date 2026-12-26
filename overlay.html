@@ -6,13 +6,14 @@ body.on{background:rgba(0,0,0,.01)}
 #text{position:absolute;left:0;top:0;white-space:nowrap;font-size:0;line-height:0}
 #text span{display:inline-block;position:relative;vertical-align:top;font-family:"Yu Gothic UI",sans-serif;line-height:1;color:rgba(0,0,0,.01)}
 .show #text span{color:#fff;background:rgba(0,0,0,.75)}
+body.nobox:not(.select) #region{display:none!important}
 body.select{cursor:crosshair;background:rgba(0,0,0,.3)}
 </style></head><body><div id="region"></div><div id="text"></div><script>
 const $ = id => document.getElementById(id), body = document.body;
 let cfg = {}, start = null;
 const place = (el, r) => Object.assign(el.style, r
   ? {left: r.x+'px', top: r.y+'px', width: r.w+'px', height: r.h+'px', display: ''} : {display: 'none'});
-api.on('config', c => { cfg = c; body.classList.toggle('show', c.show_text); place($('region'), c.region); });
+api.on('config', c => { cfg = c; body.classList.toggle('nobox', c.show_box === false); body.classList.toggle('show', c.show_text); place($('region'), c.region); });
 api.on('active', on => body.classList.toggle('on', on));
 api.on('probe', ({x, y}) => {
   const el = document.elementFromPoint(x, y);
