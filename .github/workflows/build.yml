@@ -1,0 +1,26 @@
+name: Build exe
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --onedir --name ocr --collect-all meikiocr --collect-all onnxruntime ocr.py
+      - run: npm install
+      - run: npx --yes @electron/packager@18.3.6 . JPOverlay --platform=win32 --arch=x64 --out=out --ignore="^/(build|dist|out|\.github)"
+      - name: Add OCR and Yomitan
+        shell: bash
+        run: |
+          app=out/JPOverlay-win32-x64/resources/app
+          cp -r dist/ocr "$app/ocr"
+          git clone --filter=blob:none --sparse https://github.com/bpwhelan/GameSentenceMiner.git ../gsm
+          git -C ../gsm sparse-checkout set GSM_Overlay/yomitan
+          git -C ../gsm checkout bb62e5b799ce0b02662d3b92964bc6d784916945
+          cp -r ../gsm/GSM_Overlay/yomitan "$app/yomitan"
+      - uses: actions/upload-artifact@v4
+        with: { name: JPOverlay, path: out/JPOverlay-win32-x64 }
