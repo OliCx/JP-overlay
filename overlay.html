@@ -3,9 +3,9 @@
 html,body{margin:0;width:100%;height:100%;overflow:hidden;user-select:none}
 body.on{background:rgba(0,0,0,.01)}
 #region{position:absolute;border:1px dashed #4cf;pointer-events:none}
-.line{position:absolute;white-space:nowrap;font-family:"Yu Gothic UI",sans-serif;color:transparent;line-height:1}
-.line span{display:inline-block;overflow:hidden;vertical-align:top}
-.show .line{color:#fff;background:rgba(0,0,0,.75)}
+#text{position:absolute;left:0;top:0;white-space:nowrap;font-size:0;line-height:0}
+#text span{display:inline-block;position:relative;vertical-align:top;font-family:"Yu Gothic UI",sans-serif;line-height:1;color:transparent}
+.show #text span{color:#fff;background:rgba(0,0,0,.75)}
 body.select{cursor:crosshair;background:rgba(0,0,0,.3)}
 </style></head><body><div id="region"></div><div id="text"></div><script>
 const $ = id => document.getElementById(id), body = document.body;
@@ -16,23 +16,25 @@ api.on('config', c => { cfg = c; body.classList.toggle('show', c.show_text); pla
 api.on('active', on => body.classList.toggle('on', on));
 api.on('select', () => { start = null; body.classList.add('select'); $('text').replaceChildren(); });
 api.on('text', (lines, k) => {
-  $('text').replaceChildren(...lines.map(chars => {
-    const line = document.createElement('div');
-    line.className = 'line';
-    const x0 = chars[0].box[0] / k, top = Math.min(...chars.map(c => c.box[1])) / k;
-    line.style.left = cfg.region.x + x0 + 'px';
-    line.style.top = cfg.region.y + top + 'px';
-    let edge = x0;
-    for (const {c, box: [l, t, r, b]} of chars) {
-      const s = document.createElement('span');
-      s.textContent = c;
-      Object.assign(s.style, {marginLeft: l/k - edge + 'px', width: (r-l)/k + 'px',
-        height: (b-t)/k + 'px', fontSize: (b-t)/k + 'px'});
-      edge = r / k;
-      line.append(s);
-    }
-    return line;
+  const rows = lines.map(chars => {
+    const top = Math.min(...chars.map(c => c.box[1])), bottom = Math.max(...chars.map(c => c.box[3]));
+    return {chars, top, h: bottom - top, x: chars[0].box[0]};
+  });
+  const tallest = Math.max(...rows.map(r => r.h));
+  // drop furigana (small, all-kana lines) so it can't split a word that wraps
+  const main = rows.filter(r => r.h > tallest * .65 || !r.chars.every(c => /[ぁ-ヿ]/.test(c.c)));
+  // reading order: top to bottom, then left to right within a row
+  main.sort((a, b) => Math.abs(a.top - b.top) < Math.min(a.h, b.h) / 2 ? a.x - b.x : a.top - b.top);
+  let flow = 0;
+  const spans = main.flatMap(row => row.chars.filter(c => c.c.trim()).map(({c, box: [l, t, r, b]}) => {
+    const s = document.createElement('span'), w = (r - l) / k, h = (b - t) / k;
+    s.textContent = c;
+    Object.assign(s.style, {width: w + 'px', height: h + 'px', fontSize: h + 'px',
+      left: cfg.region.x + l / k - flow + 'px', top: cfg.region.y + t / k + 'px'});
+    flow += w;
+    return s;
   }));
+  $('text').replaceChildren(...spans);
 });
 const rect = e => ({x: Math.min(start.x, e.clientX), y: Math.min(start.y, e.clientY),
   w: Math.abs(start.x - e.clientX), h: Math.abs(start.y - e.clientY)});
