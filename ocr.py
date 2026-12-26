@@ -1,4 +1,4 @@
-import ctypes, json, sys, threading, time
+import base64, ctypes, ctypes.wintypes, json, sys, threading, time
 import cv2, numpy as np, mss
 from meikiocr import MeikiOCR
 
@@ -16,13 +16,30 @@ def read_config():
         cfg.update(json.loads(line))
         cfg["dirty"] = True
 
+def screenshot(screen):
+    """JPEG of the window you are tabbed into (the overlay is excluded from capture)."""
+    try:
+        hwnd = user32.GetForegroundWindow()
+        rect, origin = ctypes.wintypes.RECT(), ctypes.wintypes.POINT()
+        user32.GetClientRect(hwnd, ctypes.byref(rect))
+        user32.ClientToScreen(hwnd, ctypes.byref(origin))
+        shot = screen.grab({"left": origin.x, "top": origin.y, "width": rect.right, "height": rect.bottom})
+        img = np.ascontiguousarray(np.array(shot)[:, :, :3])
+        k = min(1, 1280 / img.shape[1])
+        img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        return base64.b64encode(cv2.imencode(".jpg", img)[1]).decode()
+    except Exception as e:
+        print("screenshot failed:", e, file=sys.stderr)
+
 def watch_key():
     global held
+    screen = mss.mss()
     while True:
         down = bool(user32.GetAsyncKeyState(KEYS.get(cfg.get("hold_key"), 0x10)) & 0x8000)
         if down != held:
             held = down
-            send(type="key", down=down)
+            shot = screenshot(screen) if down and cfg.get("screenshot", True) else None
+            send(type="key", down=down, shot=shot)
         time.sleep(0.015)
 
 def edges(img):

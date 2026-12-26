@@ -14,6 +14,10 @@ const place = (el, r) => Object.assign(el.style, r
   ? {left: r.x+'px', top: r.y+'px', width: r.w+'px', height: r.h+'px', display: ''} : {display: 'none'});
 api.on('config', c => { cfg = c; body.classList.toggle('show', c.show_text); place($('region'), c.region); });
 api.on('active', on => body.classList.toggle('on', on));
+api.on('probe', ({x, y}) => {
+  const el = document.elementFromPoint(x, y);
+  api.send('probe', !!el && el !== document.documentElement && el !== body && !['text', 'region'].includes(el.id));
+});
 api.on('select', () => { start = null; body.classList.add('select'); $('text').replaceChildren(); });
 api.on('text', (lines, k) => {
   const rows = lines.map(chars => {

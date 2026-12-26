@@ -3,6 +3,7 @@ const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), readline = require('readline');
 
 // saved outside the app folder so settings survive new builds
+const anki = require('./anki');
 const checkUpdate = require('./updater');
 const cfgFile = path.join(app.getPath('userData'), 'config.json');
 const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } };
@@ -28,18 +29,43 @@ function setActive(on) {
   win.setOpacity(on || cfg.show_text || panel ? 1 : 0);
   win.webContents.send('active', on);
 }
-function onKey(down) {
-  if (selecting || panel?.isFocused()) return;
-  if (!down) {               // click empty space so Yomitan closes its popup
-    for (const type of ['mouseDown', 'mouseUp'])
-      win.webContents.sendInputEvent({ type, x: 1, y: 1, button: 'left', clickCount: 1 });
-    return setTimeout(() => setActive(false), 50);
-  }
-  setActive(true);
-  const p = screen.getCursorScreenPoint(), b = win.getBounds();
-  // nudge the mouse so a stationary cursor still triggers a lookup
-  setTimeout(() => win.webContents.sendInputEvent({ type: 'mouseMove', x: p.x - b.x, y: p.y - b.y }), 40);
+let sticky, latest, offSince = 0, warned = false;
+function close() {
+  clearInterval(sticky); sticky = null;
+  anki.stopSoon();
+  for (const type of ['mouseDown', 'mouseUp'])   // click empty space so Yomitan closes its popup
+    win.webContents.sendInputEvent({ type, x: 1, y: 1, button: 'left', clickCount: 1 });
+  setTimeout(() => {
+    setActive(false);
+    if (latest) win.webContents.send('text', latest, screen.getPrimaryDisplay().scaleFactor);
+    latest = null;
+  }, 50);
 }
+function cursor() {
+  const p = screen.getCursorScreenPoint(), b = win.getBounds();
+  return { x: p.x - b.x, y: p.y - b.y };
+}
+function onKey(down, shot) {
+  if (selecting || panel?.isFocused()) return;
+  clearInterval(sticky); sticky = null;
+  if (!down) {      // stay open while the mouse is on a word or the popup
+    offSince = 0;
+    sticky = setInterval(() => win.webContents.send('probe', cursor()), 100);
+    return;
+  }
+  if (shot) anki.watch(shot, cfg.anki_field || 'Picture', message => {
+    if (!warned) tray.displayBalloon({ title: 'Screenshot not added', content: message });
+    warned = true;
+  });
+  setActive(true);
+  setTimeout(() => win.webContents.sendInputEvent({ type: 'mouseMove', ...cursor() }), 40);
+}
+ipcMain.on('probe', (_, hit) => {
+  if (!sticky) return;
+  if (hit) offSince = 0;
+  else if (!offSince) offSince = Date.now();
+  else if (Date.now() - offSince > 400) close();   // time to cross from word to popup
+});
 
 app.whenReady().then(async () => {
   const ses = session.defaultSession;
@@ -62,7 +88,8 @@ app.whenReady().then(async () => {
   ocr.stderr.pipe(process.stderr);
   readline.createInterface({ input: ocr.stdout }).on('line', line => {
     let m; try { m = JSON.parse(line); } catch { return; }
-    if (m.type === 'key') onKey(m.down);
+    if (m.type === 'key') onKey(m.down, m.shot);
+    else if (sticky) latest = m.lines;
     else win.webContents.send('text', m.lines, screen.getPrimaryDisplay().scaleFactor);
   });
   pushConfig();
